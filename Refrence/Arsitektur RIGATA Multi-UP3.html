@@ -1,0 +1,426 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Arsitektur RIGATA Multi-UP3</title>
+<style>
+  /* Layout: tiga figur bertumpuk (blok sistem, flowchart 3 alur), masing-masing
+     dalam wadah overflow-x; neutral slate dingin dengan satu aksen teal. */
+  :root {
+    --bg: #f4f6f8;
+    --surface: #ffffff;
+    --fg: #1a2230;
+    --muted: #5a6677;
+    --line: #c3cdd9;
+    --accent: #0e7c86;
+    --accent-soft: #d7edef;
+    --device: #e8edf2;
+    --vps: #eef2f6;
+    --ui: #fbeede;
+    --ui-line: #d9a94a;
+    --grafana: #e9e2f4;
+    --grafana-line: #8a6fc0;
+    --danger: #b4452f;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e141c; --surface: #161f2b; --fg: #e6edf5; --muted: #96a3b4;
+      --line: #35435a; --accent: #3ec7d2; --accent-soft: #123b40;
+      --device: #1d2835; --vps: #19232f; --ui: #2e2516; --ui-line: #b7893a;
+      --grafana: #241d36; --grafana-line: #9e86cf; --danger: #e8836a;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e141c; --surface: #161f2b; --fg: #e6edf5; --muted: #96a3b4;
+    --line: #35435a; --accent: #3ec7d2; --accent-soft: #123b40;
+    --device: #1d2835; --vps: #19232f; --ui: #2e2516; --ui-line: #b7893a;
+    --grafana: #241d36; --grafana-line: #9e86cf; --danger: #e8836a;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    line-height: 1.55;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 2.2rem;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  h1 {
+    font-family: "Space Grotesk", system-ui, sans-serif;
+    font-size: clamp(1.5rem, 1rem + 2vw, 2.1rem);
+    line-height: 1.15; text-wrap: balance; margin: 0 0 .4rem; letter-spacing: -.01em;
+  }
+  .lede { color: var(--muted); font-size: 1.02rem; max-width: 64ch; margin: 0 0 1.6rem; }
+  figure { margin: 0 0 2.8rem; }
+  figcaption {
+    font-size: .9rem; color: var(--muted); margin-top: .7rem;
+    padding-left: .2rem; max-width: 72ch;
+  }
+  .fig-title {
+    font-family: "Space Grotesk", system-ui, sans-serif;
+    font-size: 1.15rem; font-weight: 600; margin: 0 0 .9rem;
+    display: flex; align-items: baseline; gap: .55rem; flex-wrap: wrap;
+  }
+  .fig-title .n { font-size: .8rem; color: var(--accent); font-weight: 700; letter-spacing: .08em; }
+  .scroll { overflow-x: auto; }
+  svg { max-width: 100%; height: auto; display: block; }
+  .legend {
+    display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; margin: .8rem 0 0;
+    font-size: .82rem; color: var(--muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: .4rem; }
+  .sw { width: 13px; height: 13px; border-radius: 3px; border: 1.5px solid; flex: none; }
+  .rules { margin: 0 0 2.2rem; display: grid; gap: .6rem; }
+  .rule {
+    background: var(--accent-soft); border-left: 3px solid var(--accent);
+    padding: .7rem 1rem; border-radius: 0 7px 7px 0; font-size: .92rem;
+  }
+  .rule b { color: var(--accent); }
+  .hint { font-size: .78rem; color: var(--muted); margin: .5rem 0 0; }
+</style>
+
+<div class="wrap">
+  <h1>Arsitektur RIGATA Multi-UP3</h1>
+  <p class="lede">Monitoring RIGATA dengan EMQX, InfluxDB, Grafana, dan UI registry kustom (Node.js/Express) untuk banyak operator UP3 — dengan provisioning berbasis key dan meter yang berpindah gardu tiap dua minggu.</p>
+
+  <div class="rules">
+    <div class="rule"><b>Identitas tetap, lokasi berubah.</b> Device membawa <code>device_id</code> acak dan <code>device_token</code> seumur hidup unit. UP3 / ULP / Gardu disimpan di registry dan diedit lewat UI — device tidak pernah disentuh saat pindah.</div>
+    <div class="rule"><b>Topik tanpa lokasi.</b> Device publish ke <code>rigata/data/&lt;device_id&gt;</code>. Token rahasia dikirim sebagai kredensial koneksi ke EMQX, bukan di dalam topik atau payload.</div>
+    <div class="rule"><b>Lokasi bukan tag InfluxDB.</b> Tag hanya <code>device_id</code>. Lokasi diambil saat query lewat join ke registry, sehingga histori lama tidak ikut berubah ketika gardu diperbarui.</div>
+  </div>
+
+  <!-- ============ FIGURE 1 ============ -->
+  <figure>
+    <p class="fig-title"><span class="n">DIAGRAM 1</span> Blok sistem &amp; aliran data</p>
+    <div class="scroll">
+      <svg viewBox="0 0 1090 700" role="img" aria-label="Diagram blok: meter RIGATA dengan device_id dan token publish MQTT ke EMQX; EMQX memverifikasi key ke registry MySQL; Telegraf menulis ke InfluxDB dengan tag device_id dan memperbarui last_seen; Grafana membaca InfluxDB dan join ke registry untuk lokasi; UI Node.js mengelola registry; gerbang auth membatasi operator per UP3.">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+          <marker id="a1p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--grafana-line)"/>
+          </marker>
+          <marker id="a1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+          </marker>
+          <marker id="a1u" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--ui-line)"/>
+          </marker>
+        </defs>
+
+        <!-- ZONE LABELS -->
+        <text x="18" y="52" font-size="12" font-weight="700" letter-spacing="1" fill="var(--muted)">LAPANGAN</text>
+        <text x="242" y="52" font-size="12" font-weight="700" letter-spacing="1" fill="var(--muted)">VPS</text>
+        <text x="892" y="52" font-size="12" font-weight="700" letter-spacing="1" fill="var(--accent)">OPERATOR</text>
+
+        <rect x="16" y="66" width="200" height="360" rx="10" fill="none" stroke="var(--line)" stroke-dasharray="5 5"/>
+        <rect x="238" y="66" width="626" height="614" rx="10" fill="none" stroke="var(--line)" stroke-dasharray="5 5"/>
+        <rect x="888" y="66" width="192" height="604" rx="10" fill="none" stroke="var(--accent)" stroke-dasharray="5 5"/>
+
+        <!-- METERS -->
+        <g font-size="12.5" fill="var(--fg)">
+          <rect x="40" y="96" width="152" height="58" rx="8" fill="var(--device)" stroke="var(--line)"/>
+          <text x="116" y="120" text-anchor="middle" font-weight="600">RIGATA</text>
+          <text x="116" y="139" text-anchor="middle" font-size="10.5" fill="var(--muted)">RGT-7f3a9c2e</text>
+
+          <rect x="40" y="168" width="152" height="58" rx="8" fill="var(--device)" stroke="var(--line)"/>
+          <text x="116" y="192" text-anchor="middle" font-weight="600">RIGATA</text>
+          <text x="116" y="211" text-anchor="middle" font-size="10.5" fill="var(--muted)">RGT-b21e40d7</text>
+
+          <rect x="40" y="240" width="152" height="58" rx="8" fill="var(--device)" stroke="var(--line)"/>
+          <text x="116" y="264" text-anchor="middle" font-weight="600">RIGATA</text>
+          <text x="116" y="283" text-anchor="middle" font-size="10.5" fill="var(--muted)">RGT-5c98af10</text>
+        </g>
+        <text x="116" y="328" text-anchor="middle" font-size="19" fill="var(--muted)" letter-spacing="3">· · ·</text>
+        <text x="116" y="356" text-anchor="middle" font-size="11" fill="var(--muted)">100+ unit · mobile</text>
+        <text x="116" y="382" text-anchor="middle" font-size="10.5" fill="var(--accent)">device_id + token tertanam</text>
+        <text x="116" y="400" text-anchor="middle" font-size="10.5" fill="var(--muted)">lokasi TIDAK ada di device</text>
+
+        <!-- VPS BOXES -->
+        <rect x="262" y="100" width="140" height="66" rx="8" fill="var(--vps)" stroke="var(--line)"/>
+        <text x="332" y="126" text-anchor="middle" font-size="13.5" font-weight="600">EMQX</text>
+        <text x="332" y="146" text-anchor="middle" font-size="10.5" fill="var(--muted)">broker + auth device</text>
+
+        <rect x="462" y="100" width="140" height="66" rx="8" fill="var(--vps)" stroke="var(--line)"/>
+        <text x="532" y="126" text-anchor="middle" font-size="13.5" font-weight="600">Telegraf</text>
+        <text x="532" y="146" text-anchor="middle" font-size="10.5" fill="var(--muted)">MQTT → InfluxDB</text>
+
+        <rect x="662" y="100" width="160" height="66" rx="8" fill="var(--vps)" stroke="var(--line)"/>
+        <text x="742" y="126" text-anchor="middle" font-size="13.5" font-weight="600">InfluxDB</text>
+        <text x="742" y="146" text-anchor="middle" font-size="10.5" fill="var(--muted)">tag: device_id saja</text>
+
+        <rect x="262" y="280" width="200" height="110" rx="8" fill="var(--ui)" stroke="var(--ui-line)"/>
+        <text x="362" y="306" text-anchor="middle" font-size="13.5" font-weight="600">Registry MySQL</text>
+        <text x="362" y="328" text-anchor="middle" font-size="10.5" fill="var(--muted)">device_id · token</text>
+        <text x="362" y="345" text-anchor="middle" font-size="10.5" fill="var(--muted)">UP3 · ULP · gardu (kini)</text>
+        <text x="362" y="362" text-anchor="middle" font-size="10.5" fill="var(--muted)">last_seen · riwayat pindah</text>
+        <text x="362" y="379" text-anchor="middle" font-size="10.5" fill="var(--muted)">user + hak akses UP3</text>
+
+        <rect x="662" y="280" width="180" height="110" rx="8" fill="var(--grafana)" stroke="var(--grafana-line)"/>
+        <text x="752" y="310" text-anchor="middle" font-size="13.5" font-weight="600">Grafana</text>
+        <text x="752" y="332" text-anchor="middle" font-size="10.5" fill="var(--muted)">1 dashboard template</text>
+        <text x="752" y="350" text-anchor="middle" font-size="10.5" fill="var(--muted)">dropdown UP3 / ULP / gardu</text>
+        <text x="752" y="368" text-anchor="middle" font-size="10.5" fill="var(--muted)">alert → Telegram</text>
+
+        <rect x="662" y="480" width="180" height="110" rx="8" fill="var(--ui)" stroke="var(--ui-line)"/>
+        <text x="752" y="510" text-anchor="middle" font-size="13.5" font-weight="600">UI Registry</text>
+        <text x="752" y="530" text-anchor="middle" font-size="10.5" fill="var(--muted)">Node.js + Express</text>
+        <text x="752" y="548" text-anchor="middle" font-size="10.5" fill="var(--muted)">generate key · CRUD</text>
+        <text x="752" y="566" text-anchor="middle" font-size="10.5" fill="var(--muted)">edit lokasi · simbol online</text>
+
+        <!-- OPERATOR SIDE -->
+        <text x="984" y="110" text-anchor="middle" font-size="11" fill="var(--muted)">login dengan akun UP3</text>
+
+        <rect x="900" y="160" width="170" height="86" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="985" y="192" text-anchor="middle" font-size="12.5" font-weight="600">Operator UP3-A</text>
+        <text x="985" y="212" text-anchor="middle" font-size="10.5" fill="var(--muted)">lihat + kelola</text>
+        <text x="985" y="229" text-anchor="middle" font-size="10.5" fill="var(--muted)">meter UP3-A saja</text>
+
+        <rect x="900" y="400" width="170" height="90" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="985" y="432" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent)">GERBANG AUTH</text>
+        <text x="985" y="452" text-anchor="middle" font-size="10.5" fill="var(--accent)">cek akun → UP3 mana</text>
+        <text x="985" y="470" text-anchor="middle" font-size="10.5" fill="var(--accent)">saring semua query</text>
+
+        <rect x="900" y="566" width="170" height="86" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="985" y="598" text-anchor="middle" font-size="12.5" font-weight="600">Operator UP3-B</text>
+        <text x="985" y="618" text-anchor="middle" font-size="10.5" fill="var(--muted)">lihat + kelola</text>
+        <text x="985" y="635" text-anchor="middle" font-size="10.5" fill="var(--muted)">meter UP3-B saja</text>
+
+        <!-- ARROWS: meters -> EMQX -->
+        <g stroke="currentColor" stroke-width="1.6" fill="none">
+          <path d="M192,125 C224,125 232,128 260,130" marker-end="url(#a1)"/>
+          <path d="M192,197 C226,197 236,140 260,134" marker-end="url(#a1)"/>
+          <path d="M192,269 C228,269 238,146 260,138" marker-end="url(#a1)"/>
+        </g>
+        <text x="206" y="88" font-size="10.5" fill="var(--muted)">publish MQTT/TLS</text>
+
+        <!-- EMQX -> Telegraf -> Influx -->
+        <path d="M402,133 L458,133" stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#a1)"/>
+        <text x="430" y="124" text-anchor="middle" font-size="10" fill="var(--muted)">subscribe</text>
+        <path d="M602,133 L658,133" stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#a1)"/>
+        <text x="630" y="124" text-anchor="middle" font-size="10" fill="var(--muted)">tulis</text>
+
+        <!-- EMQX -> registry (auth) -->
+        <path d="M312,166 L312,276" stroke="var(--accent)" stroke-width="1.6" fill="none" marker-end="url(#a1a)"/>
+        <text x="322" y="206" font-size="10.5" fill="var(--accent)">cek device_id</text>
+        <text x="322" y="221" font-size="10.5" fill="var(--accent)">+ token</text>
+        <text x="322" y="243" font-size="10" fill="var(--muted)">tak cocok → tolak</text>
+
+        <!-- Telegraf -> registry (last_seen) -->
+        <path d="M492,166 C488,212 474,246 458,274" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#a1)"/>
+        <text x="502" y="214" font-size="10.5" fill="var(--muted)">update last_seen</text>
+        <text x="502" y="229" font-size="10" fill="var(--muted)">(status online)</text>
+
+        <!-- Influx -> Grafana -->
+        <path d="M742,166 L742,276" stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#a1)"/>
+        <text x="752" y="214" font-size="10.5" fill="var(--muted)">query data ukur</text>
+
+        <!-- registry -> Grafana (join lokasi) -->
+        <path d="M462,330 L656,330" stroke="var(--grafana-line)" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#a1p)"/>
+        <text x="559" y="320" text-anchor="middle" font-size="10.5" fill="var(--grafana-line)">join: lokasi kini + hak akses</text>
+
+        <!-- UI -> registry -->
+        <path d="M662,520 C580,520 500,452 464,396" stroke="var(--ui-line)" stroke-width="1.6" fill="none" marker-end="url(#a1u)"/>
+        <text x="536" y="438" font-size="10.5" fill="var(--ui-line)">generate key · CRUD</text>
+        <text x="536" y="453" font-size="10.5" fill="var(--ui-line)">edit lokasi (pindah gardu)</text>
+
+        <!-- auth -> apps -->
+        <path d="M898,424 C872,400 862,362 846,346" stroke="var(--accent)" stroke-width="1.6" fill="none" marker-end="url(#a1a)"/>
+        <path d="M898,468 C876,492 862,514 846,524" stroke="var(--accent)" stroke-width="1.6" fill="none" marker-end="url(#a1a)"/>
+
+        <!-- operators -> auth -->
+        <path d="M985,246 L985,396" stroke="var(--accent)" stroke-width="1.6" fill="none" marker-end="url(#a1a)"/>
+        <path d="M985,564 L985,494" stroke="var(--accent)" stroke-width="1.6" fill="none" marker-end="url(#a1a)"/>
+      </svg>
+    </div>
+    <div class="legend">
+      <span><span class="sw" style="background:var(--device);border-color:var(--line)"></span>Perangkat lapangan</span>
+      <span><span class="sw" style="background:var(--vps);border-color:var(--line)"></span>Pipa data (otomatis)</span>
+      <span><span class="sw" style="background:var(--ui);border-color:var(--ui-line)"></span>Registry + UI kustom</span>
+      <span><span class="sw" style="background:var(--grafana);border-color:var(--grafana-line)"></span>Dashboard</span>
+      <span><span class="sw" style="background:var(--accent-soft);border-color:var(--accent)"></span>Akses per UP3</span>
+    </div>
+    <figcaption>EMQX memverifikasi setiap device ke registry sebelum mengizinkan koneksi, jadi device tanpa key terdaftar tidak bisa mengirim apa pun. Telegraf menulis ke InfluxDB dengan satu tag saja, <code>device_id</code>, dan menstempel <code>last_seen</code> yang dipakai UI untuk simbol online. Grafana mendapat lokasi dengan join ke registry saat query — itulah sebabnya mengedit gardu di UI langsung mengubah pengelompokan tanpa menyentuh data lama. Gerbang auth menyaring baik dashboard maupun UI berdasarkan UP3 pemilik akun.</figcaption>
+  </figure>
+
+  <!-- ============ FIGURE 2 ============ -->
+  <figure>
+    <p class="fig-title"><span class="n">DIAGRAM 2</span> Flowchart — tiga alur operasional</p>
+    <div class="scroll">
+      <svg viewBox="0 0 1080 770" role="img" aria-label="Flowchart tiga kolom: alur A operator mendaftarkan meter dan sistem men-generate device_id dan token; alur B device online, EMQX memverifikasi key, data masuk InfluxDB dan simbol online muncul; alur C meter pindah gardu, hanya lokasi di UI yang diedit tanpa menyentuh device.">
+        <defs>
+          <marker id="f2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+          <marker id="f2d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--danger)"/>
+          </marker>
+        </defs>
+
+        <!-- column headers + dividers -->
+        <text x="180" y="30" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ui-line)">ALUR A · Daftarkan meter baru</text>
+        <text x="540" y="30" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent)">ALUR B · Device online &amp; kirim data</text>
+        <text x="900" y="30" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--grafana-line)">ALUR C · Meter pindah gardu</text>
+        <line x1="360" y1="46" x2="360" y2="748" stroke="var(--line)" stroke-dasharray="4 6"/>
+        <line x1="720" y1="46" x2="720" y2="748" stroke="var(--line)" stroke-dasharray="4 6"/>
+
+        <!-- ================= ALUR A ================= -->
+        <g font-size="12" fill="var(--fg)">
+          <rect x="100" y="62" width="160" height="38" rx="19" fill="var(--ui)" stroke="var(--ui-line)"/>
+          <text x="180" y="86" text-anchor="middle" font-weight="600">Operator buka UI</text>
+
+          <rect x="100" y="124" width="160" height="42" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="180" y="150" text-anchor="middle">Login akun UP3</text>
+
+          <path d="M180,186 L250,228 L180,270 L110,228 Z" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="180" y="233" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--accent)">Valid?</text>
+
+          <rect x="90" y="292" width="180" height="58" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="180" y="315" text-anchor="middle">Isi UP3 / ULP / Gardu</text>
+          <text x="180" y="333" text-anchor="middle" font-size="10.5" fill="var(--muted)">+ nama &amp; rasio CT</text>
+
+          <rect x="90" y="372" width="180" height="40" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="180" y="397" text-anchor="middle">Tekan “Generate”</text>
+
+          <rect x="84" y="434" width="192" height="80" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="180" y="456" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent)">Sistem membuat key</text>
+          <text x="180" y="476" text-anchor="middle" font-size="10.5" fill="var(--accent)">device_id — acak, permanen</text>
+          <text x="180" y="494" text-anchor="middle" font-size="10.5" fill="var(--accent)">device_token — rahasia</text>
+
+          <rect x="90" y="536" width="180" height="46" rx="8" fill="var(--ui)" stroke="var(--ui-line)"/>
+          <text x="180" y="556" text-anchor="middle">Simpan ke registry</text>
+          <text x="180" y="573" text-anchor="middle" font-size="10.5" fill="var(--muted)">status: belum aktif</text>
+
+          <rect x="90" y="604" width="180" height="56" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="180" y="627" text-anchor="middle">Teknisi masukkan key</text>
+          <text x="180" y="645" text-anchor="middle">ke device (sekali saja)</text>
+
+          <rect x="100" y="682" width="160" height="38" rx="19" fill="var(--ui)" stroke="var(--ui-line)"/>
+          <text x="180" y="706" text-anchor="middle" font-weight="600">Device siap dipasang</text>
+        </g>
+        <g stroke="currentColor" stroke-width="1.5" fill="none">
+          <path d="M180,100 L180,122" marker-end="url(#f2)"/>
+          <path d="M180,166 L180,184" marker-end="url(#f2)"/>
+          <path d="M180,270 L180,290" marker-end="url(#f2)"/>
+          <path d="M180,350 L180,370" marker-end="url(#f2)"/>
+          <path d="M180,412 L180,432" marker-end="url(#f2)"/>
+          <path d="M180,514 L180,534" marker-end="url(#f2)"/>
+          <path d="M180,582 L180,602" marker-end="url(#f2)"/>
+          <path d="M180,660 L180,680" marker-end="url(#f2)"/>
+        </g>
+        <text x="190" y="286" font-size="10" fill="var(--muted)">ya</text>
+        <path d="M250,228 C300,228 302,156 264,148" stroke="var(--danger)" stroke-width="1.4" fill="none" stroke-dasharray="4 3" marker-end="url(#f2d)"/>
+        <text x="266" y="200" font-size="10" fill="var(--danger)">tidak</text>
+
+        <!-- ================= ALUR B ================= -->
+        <g font-size="12" fill="var(--fg)">
+          <rect x="460" y="62" width="160" height="38" rx="19" fill="var(--device)" stroke="var(--line)"/>
+          <text x="540" y="86" text-anchor="middle" font-weight="600">Device dinyalakan</text>
+
+          <rect x="450" y="124" width="180" height="50" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="540" y="146" text-anchor="middle">Connect ke EMQX</text>
+          <text x="540" y="163" text-anchor="middle" font-size="10.5" fill="var(--muted)">kirim device_id + token</text>
+
+          <path d="M540,196 L618,244 L540,292 L462,244 Z" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="540" y="240" text-anchor="middle" font-size="11" font-weight="600" fill="var(--accent)">Key terdaftar</text>
+          <text x="540" y="256" text-anchor="middle" font-size="11" font-weight="600" fill="var(--accent)">&amp; aktif?</text>
+
+          <rect x="624" y="170" width="92" height="46" rx="8" fill="none" stroke="var(--danger)" stroke-dasharray="4 3"/>
+          <text x="670" y="190" text-anchor="middle" font-size="10.5" fill="var(--danger)">Koneksi</text>
+          <text x="670" y="206" text-anchor="middle" font-size="10.5" fill="var(--danger)">ditolak</text>
+
+          <rect x="450" y="314" width="180" height="50" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="540" y="336" text-anchor="middle">Publish data ukur</text>
+          <text x="540" y="353" text-anchor="middle" font-size="10.5" fill="var(--muted)">rigata/data/&lt;device_id&gt;</text>
+
+          <rect x="450" y="386" width="180" height="50" rx="8" fill="var(--vps)" stroke="var(--line)"/>
+          <text x="540" y="408" text-anchor="middle">Telegraf → InfluxDB</text>
+          <text x="540" y="425" text-anchor="middle" font-size="10.5" fill="var(--muted)">tag: device_id</text>
+
+          <rect x="450" y="458" width="180" height="44" rx="8" fill="var(--vps)" stroke="var(--line)"/>
+          <text x="540" y="486" text-anchor="middle">Stempel last_seen</text>
+
+          <rect x="450" y="524" width="180" height="46" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="540" y="546" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent)">● ONLINE di UI</text>
+          <text x="540" y="562" text-anchor="middle" font-size="10" fill="var(--accent)">hijau bila &lt; 2 menit</text>
+
+          <rect x="450" y="592" width="180" height="50" rx="8" fill="var(--grafana)" stroke="var(--grafana-line)"/>
+          <text x="540" y="614" text-anchor="middle">Buka Grafana</text>
+          <text x="540" y="631" text-anchor="middle" font-size="10.5" fill="var(--muted)">pilih UP3 / gardu / meter</text>
+
+          <rect x="460" y="664" width="160" height="38" rx="19" fill="var(--grafana)" stroke="var(--grafana-line)"/>
+          <text x="540" y="688" text-anchor="middle" font-weight="600">Pengukuran tampil</text>
+        </g>
+        <g stroke="currentColor" stroke-width="1.5" fill="none">
+          <path d="M540,100 L540,122" marker-end="url(#f2)"/>
+          <path d="M540,174 L540,194" marker-end="url(#f2)"/>
+          <path d="M540,292 L540,312" marker-end="url(#f2)"/>
+          <path d="M540,364 L540,384" marker-end="url(#f2)"/>
+          <path d="M540,436 L540,456" marker-end="url(#f2)"/>
+          <path d="M540,502 L540,522" marker-end="url(#f2)"/>
+          <path d="M540,570 L540,590" marker-end="url(#f2)"/>
+          <path d="M540,642 L540,662" marker-end="url(#f2)"/>
+        </g>
+        <text x="550" y="308" font-size="10" fill="var(--muted)">ya</text>
+        <path d="M618,240 C644,236 662,230 668,220" stroke="var(--danger)" stroke-width="1.4" fill="none" stroke-dasharray="4 3" marker-end="url(#f2d)"/>
+        <text x="626" y="262" font-size="10" fill="var(--danger)">tidak</text>
+
+        <!-- ================= ALUR C ================= -->
+        <g font-size="12" fill="var(--fg)">
+          <rect x="810" y="62" width="180" height="52" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="900" y="84" text-anchor="middle">Jadwal 2 mingguan:</text>
+          <text x="900" y="102" text-anchor="middle">meter pindah gardu</text>
+
+          <rect x="810" y="138" width="180" height="56" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="900" y="161" text-anchor="middle">Teknisi cabut &amp; pasang</text>
+          <text x="900" y="179" text-anchor="middle">di gardu baru</text>
+
+          <rect x="810" y="218" width="180" height="58" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="900" y="241" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent)">Device TIDAK disentuh</text>
+          <text x="900" y="260" text-anchor="middle" font-size="10.5" fill="var(--accent)">key &amp; topik tetap sama</text>
+
+          <rect x="810" y="300" width="180" height="42" rx="8" fill="var(--ui)" stroke="var(--ui-line)"/>
+          <text x="900" y="326" text-anchor="middle">Operator buka UI</text>
+
+          <rect x="810" y="366" width="180" height="58" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="900" y="389" text-anchor="middle">Edit field Gardu</text>
+          <text x="900" y="407" text-anchor="middle" font-size="10.5" fill="var(--muted)">(ULP / UP3 bila perlu)</text>
+
+          <rect x="810" y="448" width="180" height="50" rx="8" fill="var(--ui)" stroke="var(--ui-line)"/>
+          <text x="900" y="470" text-anchor="middle">Registry diperbarui</text>
+          <text x="900" y="487" text-anchor="middle" font-size="10.5" fill="var(--muted)">riwayat pindah dicatat</text>
+
+          <rect x="810" y="522" width="180" height="56" rx="8" fill="var(--grafana)" stroke="var(--grafana-line)"/>
+          <text x="900" y="545" text-anchor="middle">Grafana ikut berubah</text>
+          <text x="900" y="563" text-anchor="middle" font-size="10.5" fill="var(--muted)">meter tampil di gardu baru</text>
+
+          <rect x="804" y="606" width="192" height="64" rx="8" fill="none" stroke="var(--accent)" stroke-dasharray="4 3"/>
+          <text x="900" y="629" text-anchor="middle" font-size="10.5" fill="var(--accent)">Histori data tetap utuh —</text>
+          <text x="900" y="646" text-anchor="middle" font-size="10.5" fill="var(--accent)">device_id tidak berubah,</text>
+          <text x="900" y="662" text-anchor="middle" font-size="10.5" fill="var(--accent)">tidak ada data lama diedit</text>
+        </g>
+        <g stroke="currentColor" stroke-width="1.5" fill="none">
+          <path d="M900,114 L900,136" marker-end="url(#f2)"/>
+          <path d="M900,194 L900,216" marker-end="url(#f2)"/>
+          <path d="M900,276 L900,298" marker-end="url(#f2)"/>
+          <path d="M900,342 L900,364" marker-end="url(#f2)"/>
+          <path d="M900,424 L900,446" marker-end="url(#f2)"/>
+          <path d="M900,498 L900,520" marker-end="url(#f2)"/>
+          <path d="M900,578 L900,604" marker-end="url(#f2)"/>
+        </g>
+      </svg>
+    </div>
+    <div class="legend">
+      <span><span class="sw" style="border-radius:999px;background:var(--ui);border-color:var(--ui-line)"></span>Mulai / selesai</span>
+      <span><span class="sw" style="background:var(--surface);border-color:var(--line)"></span>Langkah</span>
+      <span><span class="sw" style="transform:rotate(45deg);background:var(--accent-soft);border-color:var(--accent)"></span>Keputusan</span>
+      <span><span class="sw" style="background:none;border-color:var(--danger);border-style:dashed"></span>Jalur ditolak</span>
+    </div>
+    <figcaption>Alur A dijalankan sekali seumur hidup tiap unit: operator mengisi lokasi awal, menekan Generate, dan sistem membuat sepasang key yang dimasukkan teknisi ke device. Alur B berulang terus selama device hidup — EMQX menolak koneksi yang key-nya tidak terdaftar, dan stempel <code>last_seen</code> dari tiap pesan itulah yang menyalakan simbol online. Alur C adalah yang paling sering terjadi pada instalasi mobile: perpindahan gardu diselesaikan seluruhnya dari UI, tanpa membuka device dan tanpa mengganti key.</figcaption>
+  </figure>
+</div>
+
+</body></html>

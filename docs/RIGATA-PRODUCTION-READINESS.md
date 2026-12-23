@@ -1,0 +1,17 @@
+# Evaluasi kesiapan produksi RIGATA
+
+16 Desember 2026 WIB · **NO-GO untuk rilis operasional**
+
+Lab lokal memenuhi alur fungsional yang diuji. Temuan High berikut memerlukan review dan persetujuan sebelum perubahan diterapkan atau rilis dipertimbangkan. Pengujian ini belum merupakan persetujuan integrasi produksi.
+
+| ID | Risiko | Komponen dan status | Bukti dan dampak | Rekomendasi sebelum rilis |
+| --- | --- | --- | --- | --- |
+| READY-01 | High | Identitas, web, dan sesi · **FAIL** | SEC-01, SEC-03, SEC-05, SEC-06. Login fixture masih dapat diprediksi pada mode default, transport web lokal tanpa Secure cookie, hardening dan rate limits belum memadai, secret berada di environment/file. Hak admin produksi membutuhkan identitas terverifikasi dan konfigurasi yang berbeda. | Pisahkan mode demo, tetapkan identitas organisasi, HTTPS, revoke/logout, skema validasi, pembatasan login, dan secret store. Ulangi audit sesi dan konfigurasi setelah perubahan disetujui. |
+| READY-02 | High | Offline privacy dan histori Multi-UP3 · **FAIL** | SEC-04 dan DATA-04. Snapshot admin bertahan offline, dan telemetri historis dipilih berdasarkan pemilik saat ini. Kebijakan privasi offline dan hak membaca data sebelum perpindahan belum terbukti. | Sepakati batas retensi/visibility per profil, revokasi saat koneksi pulih, dan atribusi hak/lokasi menurut waktu pengukuran. Buat fixture berisi data sebelum/sesudah perpindahan. |
+| READY-03 | High | Identitas perangkat dan QoS · **FAIL** | SEC-09 dan DATA-05. Secret simulator bersama, proyeksi 15 detik, tidak ada pemutusan sesi langsung, dan timestamp ingest tanpa ID kejadian. Perangkat bisa kehilangan izin dalam uji expiry, tetapi pencabutan segera dan deduplikasi QoS belum dijamin. | Enrollment dan rotasi per perangkat, TLS wajib, revoke yang terukur, event ID/timestamp sumber, serta uji MQTT DUP dan recovery worker. |
+| READY-04 | High | Grafana operator Multi-UP3 · **NOT TESTED** | Grafana berjalan hanya untuk admin pengembangan. Audit menemukan satu peran Admin dan tidak memberi akses operator. Variabel meter bukan kontrol isolasi datasource. | Rancang scope datasource/query atau isolasi organisasi dan buktikan matriks lima UP3, termasuk query langsung dan ekspor, sebelum mengaktifkan operator. |
+| READY-05 | Medium | Operasional, readiness, dan rollback · **FAIL** | Stop/start lokal mempertahankan histori, tetapi healthcheck belum ada dan Telegraf sempat restart saat broker belum siap. Backup/restore, retensi, alert delivery, kapasitas, dan pemulihan lintas host tidak diuji. | Sepakati RPO/RTO, tambahkan healthcheck dan alarm ingest, uji restore serta beban dan latensi, dan validasi dukungan versi setiap image. |
+| READY-06 | Medium | Bukti dan audit supply chain · **NOT TESTED** | Root tidak memiliki metadata Git yang dapat diperiksa. Audit tidak mencakup riwayat secret, SBOM, vulnerability scan menyeluruh, atau provenance image berbasis digest. | Hubungkan repositori resmi, scan secret/dependensi/image, tetapkan versi/digest dan kebijakan patch, lalu dokumentasikan persetujuan. |
+| READY-07 | Low | Baseline lokal yang dapat diulang · **PASS** | Build, unit, integrasi MySQL, Edge dua sesi, ACL broker, dan persistensi Docker lulus dalam lingkup lokal. MySQL native dan histori tersedia sesudah restart. | Jadikan baseline ini pengujian ulang setelah review temuan. |
+
+Rilis ditunda sampai pemilik risiko meninjau dan menyetujui hasil. Tidak ada perubahan keamanan atau deployment dalam audit ini. [Audit sistem](RIGATA-FULL-SYSTEM-AUDIT.md)

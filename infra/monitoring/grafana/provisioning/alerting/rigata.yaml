@@ -1,0 +1,51 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: rigata-simulation
+    folder: RIGATA
+    interval: 1m
+    rules:
+      - uid: rigata-sim-voltage-high
+        title: Tegangan simulator di atas 250 V
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: rigata-influx
+            relativeTimeRange: {from: 300, to: 0}
+            model:
+              refId: A
+              datasource: {type: influxdb, uid: rigata-influx}
+              query: |
+                from(bucket: "rigata")
+                 |> range(start: -5m)
+                 |> filter(fn: (r) => (r._measurement == "rigata_meter" or r._measurement == "rigata_meter_event") and r._field == "voltage")
+                 |> group(columns: ["device_id"])
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: B
+              datasource: {type: __expr__, uid: __expr__}
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: C
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: {type: gt, params: [250]}
+                  operator: {type: and}
+                  query: {params: [C]}
+                  reducer: {type: last, params: []}
+                  type: query
+        noDataState: NoData
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: Ambang contoh untuk lingkungan simulasi
+        isPaused: false

@@ -1,0 +1,127 @@
+name: rigata-monitoring
+services:
+  registry-auth:
+    image: node:22.15.0-alpine
+    command: ["node", "/app/mqtt-auth.cjs"]
+    environment:
+      RIGATA_DEVICE_SECRET: ${RIGATA_DEVICE_SECRET:?Generate monitoring environment}
+      RIGATA_TELEGRAF_PASSWORD: ${RIGATA_TELEGRAF_PASSWORD:?Generate monitoring environment}
+      RIGATA_CONSUMER_PASSWORD: ${RIGATA_CONSUMER_PASSWORD:?Generate monitoring environment}
+    volumes:
+      - ./monitoring/mqtt-auth.cjs:/app/mqtt-auth.cjs:ro
+      - ../.monitoring-local/registry:/registry:ro
+    networks: [pipeline]
+    read_only: true
+    restart: unless-stopped
+
+  emqx:
+    image: emqx:5.8.8
+    hostname: emqx
+    environment:
+      EMQX_NODE__NAME: emqx@emqx
+      EMQX_NODE__COOKIE: ${RIGATA_EMQX_COOKIE:?Generate monitoring environment}
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: ${RIGATA_EMQX_PASSWORD:?Generate monitoring environment}
+      EMQX_TELEMETRY__ENABLE: "false"
+    ports:
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:8883:8883"
+      - "127.0.0.1:18083:18083"
+    volumes:
+      - emqx-data:/opt/emqx/data
+      - ./monitoring/emqx.conf:/opt/emqx/etc/base.hocon:ro
+      - ../.monitoring-local/tls/server.crt:/opt/emqx/rigata-tls/server.crt:ro
+      - ../.monitoring-local/tls/server.key:/opt/emqx/rigata-tls/server.key:ro
+    depends_on: [registry-auth]
+    networks: [pipeline, loopback-gateway]
+    restart: unless-stopped
+
+  influxdb:
+    image: influxdb:2.7.12
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: rigata-admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${RIGATA_INFLUX_PASSWORD:?Generate monitoring environment}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${RIGATA_INFLUX_ADMIN_TOKEN:?Generate monitoring environment}
+      DOCKER_INFLUXDB_INIT_ORG: rigata
+      DOCKER_INFLUXDB_INIT_BUCKET: rigata
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d
+      INFLUXD_REPORTING_DISABLED: "true"
+    ports:
+      - "127.0.0.1:8086:8086"
+    volumes:
+      - influx-data:/var/lib/influxdb2
+      - influx-config:/etc/influxdb2
+    networks: [pipeline, loopback-gateway]
+    restart: unless-stopped
+
+  telegraf:
+    image: telegraf:1.38.4-alpine
+    environment:
+      RIGATA_TELEGRAF_PASSWORD: ${RIGATA_TELEGRAF_PASSWORD:?Generate monitoring environment}
+      RIGATA_INGEST_KEY: ${RIGATA_INGEST_KEY:?Generate monitoring environment}
+    volumes:
+      - ./monitoring/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+    depends_on: [emqx, telemetry-dedup]
+    networks: [pipeline]
+    restart: unless-stopped
+
+  telemetry-dedup:
+    image: node:22.15.0-alpine
+    command: ["node", "/app/telemetry-dedup.cjs"]
+    environment:
+      RIGATA_INGEST_KEY: ${RIGATA_INGEST_KEY:?Generate monitoring environment}
+      RIGATA_INFLUX_WRITE_TOKEN: ${RIGATA_INFLUX_WRITE_TOKEN:-}
+    volumes:
+      - ./monitoring/telemetry-dedup.cjs:/app/telemetry-dedup.cjs:ro
+      - telemetry-dedup:/data
+    depends_on: [influxdb]
+    networks: [pipeline]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.6.4
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${RIGATA_GRAFANA_PASSWORD:?Generate monitoring environment}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PUBLIC_KEY_RETRIEVAL_DISABLED: "true"
+      RIGATA_INFLUX_READ_TOKEN: ${RIGATA_INFLUX_READ_TOKEN:-}
+    ports:
+      - "127.0.0.1:3100:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/opt/rigata/dashboards:ro
+    depends_on: [influxdb]
+    networks: [pipeline, loopback-gateway]
+    restart: unless-stopped
+
+  mqtt-tools:
+    image: eclipse-mosquitto:2.0.21
+    profiles: [test]
+    entrypoint: ["/bin/sh", "/app/mqtt-tool.sh"]
+    environment:
+      RIGATA_MQTT_TEST_PASSWORD: ${RIGATA_MQTT_TEST_PASSWORD:-}
+      RIGATA_CONSUMER_PASSWORD: ${RIGATA_CONSUMER_PASSWORD:?Generate monitoring environment}
+    volumes:
+      - ./monitoring/mqtt-tool.sh:/app/mqtt-tool.sh:ro
+      - ../.monitoring-local/tls/ca.crt:/rigata-ca/ca.crt:ro
+    networks: [pipeline]
+
+networks:
+  pipeline:
+    internal: true
+  loopback-gateway:
+    driver: bridge
+
+volumes:
+  emqx-data:
+  influx-data:
+  influx-config:
+  grafana-data:
+  telemetry-dedup:

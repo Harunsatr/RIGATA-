@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: RIGATA local
+    folder: RIGATA
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /opt/rigata/dashboards

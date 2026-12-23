@@ -1,0 +1,1 @@
+{"name":"@rigata/shared","version":"0.0.1","main":"dist/index.js","types":"src/index.ts","scripts":{"build":"tsc src/index.ts --outDir dist --skipLibCheck --strict"}}

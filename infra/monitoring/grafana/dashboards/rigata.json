@@ -1,0 +1,208 @@
+{
+  "uid": "rigata-mqtt",
+  "title": "RIGATA | Telemetri MQTT Lokal",
+  "tags": [
+    "rigata",
+    "simulasi"
+  ],
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "meter",
+        "label": "Meter",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "rigata-influx"
+        },
+        "query": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket: \"rigata\", tag: \"device_id\", predicate: (r) => (r._measurement == \"rigata_meter\" or r._measurement == \"rigata_meter_event\"), start: -30d)",
+        "refresh": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Meter terlihat dalam 2 menit",
+      "type": "stat",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "rigata-influx"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "rigata-influx"
+          },
+          "query": "from(bucket: \"rigata\") |> range(start: -2m) |> filter(fn: (r) => (r._measurement == \"rigata_meter\" or r._measurement == \"rigata_meter_event\")) |> filter(fn: (r) => r._field == \"voltage\") |> group(columns: [\"device_id\"]) |> last() |> group() |> count()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "title": "Tegangan terakhir · V",
+      "type": "stat",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "rigata-influx"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "rigata-influx"
+          },
+          "query": "from(bucket: \"rigata\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => (r._measurement == \"rigata_meter\" or r._measurement == \"rigata_meter_event\")) |> filter(fn: (r) => r.device_id =~ /^${meter:regex}$/) |> filter(fn: (r) => r._field == \"voltage\") |> last()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "volt",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 250 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 3,
+      "title": "Arus terakhir · A",
+      "type": "stat",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "rigata-influx"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "rigata-influx"
+          },
+          "query": "from(bucket: \"rigata\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => (r._measurement == \"rigata_meter\" or r._measurement == \"rigata_meter_event\")) |> filter(fn: (r) => r.device_id =~ /^${meter:regex}$/) |> filter(fn: (r) => r._field == \"current\") |> last()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "amp",
+          "color": { "mode": "fixed", "fixedColor": "blue" }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 4,
+      "title": "Tegangan · V",
+      "type": "timeseries",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "rigata-influx"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "rigata-influx"
+          },
+          "query": "from(bucket: \"rigata\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => (r._measurement == \"rigata_meter\" or r._measurement == \"rigata_meter_event\")) |> filter(fn: (r) => r.device_id =~ /^${meter:regex}$/) |> filter(fn: (r) => r._field == \"voltage\")"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "volt"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 5,
+      "title": "Arus · A",
+      "type": "timeseries",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "rigata-influx"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "rigata-influx"
+          },
+          "query": "from(bucket: \"rigata\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => (r._measurement == \"rigata_meter\" or r._measurement == \"rigata_meter_event\")) |> filter(fn: (r) => r.device_id =~ /^${meter:regex}$/) |> filter(fn: (r) => r._field == \"current\")"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "amp"
+        },
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

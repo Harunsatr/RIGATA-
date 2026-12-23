@@ -1,0 +1,30 @@
+{
+  "name": "rigata",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/mysql-env.cjs dev",
+    "dev:apps": "npm run build -w @rigata/shared && concurrently -k \"npm run dev -w @rigata/api\" \"npm run dev -w @rigata/web\"",
+    "build": "node scripts/mysql-env.cjs build",
+    "build:apps": "npm run build -w @rigata/shared && npm run build -w @rigata/api && npm run build -w @rigata/web",
+    "start": "node scripts/mysql-env.cjs auto",
+    "start:apps": "concurrently -k \"npm run start -w @rigata/api\" \"npm run start -w @rigata/web\"",
+    "start:mysql": "node scripts/mysql-env.cjs start",
+    "test": "npm run test -w @rigata/api",
+    "test:mysql": "node scripts/mysql-env.cjs test",
+    "test:monitoring": "node --test infra/monitoring/*.test.cjs",
+    "auth:setup": "node scripts/auth-setup.cjs",
+    "db:init": "node scripts/mysql-env.cjs init",
+    "test:browser": "node scripts/test-browser.cjs",
+    "test:browser:revamp": "node scripts/test-revamp-browser.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "concurrently": "^9.2.1",
+    "playwright-core": "^1.66.0",
+    "typescript": "^5.9.3"
+  }
+}

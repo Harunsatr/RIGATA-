@@ -1,0 +1,11 @@
+node_modules/
+.npm-cache/
+.mysql-local/
+.monitoring-local/
+.include-local/
+/private/
+.next/
+dist/
+*.tsbuildinfo
+.env*
+!.env.example

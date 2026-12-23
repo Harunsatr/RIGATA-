@@ -1,0 +1,15 @@
+services:
+  mysql:
+    image: mysql:8.4
+    ports:
+      - "127.0.0.1:${RIGATA_MYSQL_PORT:-3308}:3306"
+    command: ["--mysqlx=OFF"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${RIGATA_MYSQL_ROOT_PASSWORD:?Set in local env file}
+      MYSQL_DATABASE: ${RIGATA_MYSQL_DATABASE:-rigata_local}
+      MYSQL_USER: ${RIGATA_MYSQL_USER:-rigata_local}
+      MYSQL_PASSWORD: ${RIGATA_MYSQL_PASSWORD:?Set in local env file}
+    volumes:
+      - rigata_mysql:/var/lib/mysql
+volumes:
+  rigata_mysql:
